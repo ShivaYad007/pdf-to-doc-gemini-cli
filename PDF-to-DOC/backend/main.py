@@ -1,6 +1,7 @@
 import os
 import shutil
 import uuid
+import tempfile
 from fastapi import FastAPI, UploadFile, File, HTTPException, BackgroundTasks
 from fastapi.responses import FileResponse
 from pdf2docx import Converter
@@ -8,7 +9,7 @@ from pdf2docx import Converter
 app = FastAPI()
 
 # Configuration
-UPLOAD_DIR = "/tmp/pdf_conversions"
+UPLOAD_DIR = os.path.join(tempfile.gettempdir(), "pdf_conversions")
 MAX_FILE_SIZE = 20 * 1024 * 1024  # 20MB
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -22,6 +23,10 @@ def cleanup_files(file_paths: list):
                 print(f"Cleaned up: {path}")
         except Exception as e:
             print(f"Error cleaning up {path}: {e}")
+
+@app.get("/")
+async def root():
+    return {"message": "PDF to DOCX API is running"}
 
 @app.post("/v1/convert")
 async def convert_pdf_to_docx(
@@ -38,7 +43,7 @@ async def convert_pdf_to_docx(
     docx_path = os.path.join(UPLOAD_DIR, f"{session_id}.docx")
 
     try:
-        # 3. Save Uploaded File (Privacy: In-memory streaming to disk)
+        # 3. Save Uploaded File
         size = 0
         with open(pdf_path, "wb") as buffer:
             while content := await file.read(1024 * 1024):  # Read in 1MB chunks
@@ -49,30 +54,28 @@ async def convert_pdf_to_docx(
                 buffer.write(content)
 
         # 4. Perform High-Quality Conversion
-        # These settings are tuned to match professional standards (like iLovePDF):
-        # - is_flow=True: Creates a clean, editable Word doc without excessive text boxes.
-        # - graphics_recognition=True: Ensures underlines, borders, and lines are preserved.
-        # - table_recognition=True: Rebuilds real Word tables for better formatting.
         print(f"Starting professional conversion for: {file.filename}")
         cv = Converter(pdf_path)
-        cv.convert(
-            docx_path, 
-            start=0, 
-            end=None, 
-            multi_processing=False, 
-            line_margin=0.1,           # Precise line grouping
-            word_margin=0.1,           # Precise word grouping
-            char_margin=0.05,          # Precise character grouping
-            line_overlap_threshold=0.9,# High precision for overlaps (fixes underlines)
-            table_recognition=True,    # Robust table handling
-            graphics_recognition=True, # Catch all lines/shapes/underlines
-            is_flow=True               # Standard for editable, high-quality documents
-        )
-        cv.close()
+        try:
+            cv.convert(
+                docx_path, 
+                start=0, 
+                end=None, 
+                multi_processing=False, 
+                line_margin=0.1,
+                word_margin=0.1,
+                char_margin=0.05,
+                line_overlap_threshold=0.9,
+                table_recognition=True,
+                graphics_recognition=True,
+                is_flow=True
+            )
+        finally:
+            cv.close()
+        
         print(f"Professional conversion finished: {docx_path}")
-        print(f"Conversion finished: {docx_path}")
 
-        # 5. Prepare Cleanup Task (Privacy: Delete after response)
+        # 5. Prepare Cleanup Task
         background_tasks.add_task(cleanup_files, [pdf_path, docx_path])
 
         # 6. Return File Response
@@ -83,11 +86,12 @@ async def convert_pdf_to_docx(
         )
 
     except Exception as e:
+        print(f"Error during conversion: {e}")
         cleanup_files([pdf_path, docx_path])
         raise HTTPException(status_code=500, detail=str(e))
 
 if __name__ == "__main__":
     import uvicorn
-    # Cloud Run provides the port via the PORT environment variable
-    port = int(os.environ.get("PORT", 8000))
+    # Hugging Face Spaces provides the port via the PORT environment variable, defaults to 7860
+    port = int(os.environ.get("PORT", 7860))
     uvicorn.run(app, host="0.0.0.0", port=port)

@@ -3,7 +3,7 @@ class AppConstants {
   static const double maxFileSizeMB = 20.0;
   
   // Replace with actual backend URL
-  static const String baseUrl = 'http://192.168.0.5:8000';
+  static const String baseUrl = 'https://shivayadav007-pdf-to-docx-converter.hf.space';
   static const String convertEndpoint = '/v1/convert';
 
   // UI Strings

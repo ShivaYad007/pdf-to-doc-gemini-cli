@@ -105,5 +105,5 @@ flutter:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: 'D:/app_icon.png'
+  image_path: "../app_icon.png"
 

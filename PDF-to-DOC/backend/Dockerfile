@@ -4,28 +4,33 @@ FROM python:3.11-slim
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE 1
 ENV PYTHONUNBUFFERED 1
+ENV HOME=/home/user \
+    PATH=/home/user/.local/bin:$PATH
 
 # Install system dependencies needed for PDF conversion and OCR
 RUN apt-get update && apt-get install -y \
-    libgl1-mesa-glx \
+    libgl1 \
     libglib2.0-0 \
     tesseract-ocr \
     libtesseract-dev \
     poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 
-# Set the working directory
-WORKDIR /app
+# Set up a new user named "user" with UID 1000
+RUN useradd -m -u 1000 user
+USER user
+WORKDIR $HOME/app
 
 # Copy requirements and install dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# We use --user to ensure permissions are correct in the home directory
+COPY --chown=user requirements.txt .
+RUN pip install --no-cache-dir --user -r requirements.txt
 
 # Copy the application code
-COPY . .
+COPY --chown=user . .
 
-# Expose the port (Cloud Run will override this)
-EXPOSE 8080
+# Hugging Face Spaces expects the app to listen on port 7860
+EXPOSE 7860
 
 # Command to run the application
 CMD ["python", "main.py"]
